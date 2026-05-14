@@ -32,6 +32,7 @@ import { LOG_LEVEL } from "@/logging/log-level";
 import AccountModel from "@/models/account";
 import AgentModel from "@/models/agent";
 import InvitationModel from "@/models/invitation";
+import LimitModel from "@/models/limit";
 import MemberModel from "@/models/member";
 import SessionModel from "@/models/session";
 import UserModel from "@/models/user";
@@ -909,6 +910,17 @@ export async function handleAfterHook(ctx: HookEndpointContext) {
           logger.error(
             { err: error },
             "Failed to ensure personal MCP gateway on sign-in",
+          );
+        }
+        try {
+          await LimitModel.ensureDefaultUserLimitForUser({
+            userId,
+            organizationId: orgId,
+          });
+        } catch (error) {
+          logger.error(
+            { err: error },
+            "Failed to ensure default user limit on sign-in",
           );
         }
       }

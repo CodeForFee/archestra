@@ -269,6 +269,88 @@ describe("limits routes", () => {
       expect(gpt4oUsage.tokensOut).toBe(0);
     });
 
+    test("cleanup respects per-limit cleanup intervals", async ({
+      makeAgent,
+    }) => {
+      const fastResetAgent = await makeAgent({
+        name: "Fast reset agent",
+        organizationId,
+      });
+      const slowResetAgent = await makeAgent({
+        name: "Slow reset agent",
+        organizationId,
+      });
+
+      const fastResetLimit = await LimitModel.create({
+        entityType: "agent",
+        entityId: fastResetAgent.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        cleanupInterval: "1h",
+        model: ["gpt-4o"],
+      });
+      const slowResetLimit = await LimitModel.create({
+        entityType: "agent",
+        entityId: slowResetAgent.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        cleanupInterval: "1w",
+        model: ["gpt-4o"],
+      });
+
+      await LimitModel.updateTokenLimitUsage(
+        "agent",
+        fastResetAgent.id,
+        "gpt-4o",
+        500,
+        500,
+      );
+      await LimitModel.updateTokenLimitUsage(
+        "agent",
+        slowResetAgent.id,
+        "gpt-4o",
+        500,
+        500,
+      );
+
+      const twoDaysAgo = new Date();
+      twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+      await LimitModel.patch(fastResetLimit.id, { lastCleanup: twoDaysAgo });
+      await LimitModel.patch(slowResetLimit.id, { lastCleanup: twoDaysAgo });
+
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/limits",
+      });
+
+      expect(response.statusCode).toBe(200);
+
+      const body = response.json();
+      const fastResetReturned = body.find(
+        (limit: { id: string }) => limit.id === fastResetLimit.id,
+      );
+      const slowResetReturned = body.find(
+        (limit: { id: string }) => limit.id === slowResetLimit.id,
+      );
+
+      expect(
+        fastResetReturned.modelUsage.find(
+          (usage: { model: string }) => usage.model === "gpt-4o",
+        ),
+      ).toMatchObject({
+        tokensIn: 0,
+        tokensOut: 0,
+      });
+      expect(
+        slowResetReturned.modelUsage.find(
+          (usage: { model: string }) => usage.model === "gpt-4o",
+        ),
+      ).toMatchObject({
+        tokensIn: 500,
+        tokensOut: 500,
+      });
+    });
+
     test("calls cleanupLimitsIfNeeded with query parameters when provided", async ({
       makeAgent,
     }) => {

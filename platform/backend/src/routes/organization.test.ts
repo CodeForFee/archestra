@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import type * as originalConfigModule from "@/config";
 import * as embeddingClients from "@/knowledge-base/embedding-clients";
+import LimitModel from "@/models/limit";
 import LlmProviderApiKeyModel from "@/models/llm-provider-api-key";
 import LlmProviderApiKeyModelLinkModel from "@/models/llm-provider-api-key-model";
 import ModelModel from "@/models/model";
@@ -436,6 +437,74 @@ describe("organization routes", () => {
         convertToolResultsToToon: false,
         limitCleanupInterval: "12h",
       });
+    });
+
+    test("syncs and clears default user limits for organization members", async ({
+      makeMember,
+      makeUser,
+    }) => {
+      await makeMember(user.id, organizationId, { role: "admin" });
+      const secondUser = await makeUser();
+      await makeMember(secondUser.id, organizationId, { role: "member" });
+
+      const setResponse = await app.inject({
+        method: "PATCH",
+        url: "/api/organization/llm-settings",
+        payload: {
+          defaultUserLimitValue: 150,
+          defaultUserLimitModel: ["gpt-4o"],
+          defaultUserLimitCleanupInterval: "12h",
+        },
+      });
+
+      expect(setResponse.statusCode).toBe(200);
+
+      const createdLimits = await LimitModel.findAll("user");
+      const syncedLimits = createdLimits.filter(
+        (limit) =>
+          limit.isDefaultUserLimit &&
+          [user.id, secondUser.id].includes(limit.entityId),
+      );
+
+      expect(syncedLimits).toHaveLength(2);
+      expect(syncedLimits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            cleanupInterval: "12h",
+            entityId: user.id,
+            isDefaultUserLimit: true,
+            limitValue: 150,
+            model: ["gpt-4o"],
+          }),
+          expect.objectContaining({
+            cleanupInterval: "12h",
+            entityId: secondUser.id,
+            isDefaultUserLimit: true,
+            limitValue: 150,
+            model: ["gpt-4o"],
+          }),
+        ]),
+      );
+
+      const clearResponse = await app.inject({
+        method: "PATCH",
+        url: "/api/organization/llm-settings",
+        payload: {
+          defaultUserLimitValue: null,
+          defaultUserLimitModel: null,
+        },
+      });
+
+      expect(clearResponse.statusCode).toBe(200);
+
+      const remainingLimits = await LimitModel.findAll("user");
+      expect(
+        remainingLimits.filter(
+          (limit) =>
+            limit.isDefaultUserLimit &&
+            [user.id, secondUser.id].includes(limit.entityId),
+        ),
+      ).toHaveLength(0);
     });
   });
 

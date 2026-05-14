@@ -31,6 +31,19 @@ vi.mock("@/lib/teams/team.query", () => ({
   }),
 }));
 
+vi.mock("@/lib/llm-models.query", () => ({
+  useModelsWithApiKeys: () => ({
+    data: [
+      {
+        modelId: "gpt-4o",
+        provider: "openai",
+        pricePerMillionInput: "2.5",
+        pricePerMillionOutput: "10",
+      },
+    ],
+  }),
+}));
+
 vi.mock("@/lib/auth/auth.query", () => ({
   useHasPermissions: () => ({ data: true, isPending: false }),
   useMissingPermissions: () => [],
@@ -56,6 +69,9 @@ beforeEach(() => {
     compressionScope: "organization",
     convertToolResultsToToon: true,
     limitCleanupInterval: "1h",
+    defaultUserLimitValue: null,
+    defaultUserLimitModel: null,
+    defaultUserLimitCleanupInterval: "1h",
   };
   mockTeams = [];
 });

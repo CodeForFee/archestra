@@ -308,10 +308,10 @@ describe("LimitsPage", () => {
 
     expect(
       screen.getByText(
-        /expired or exceeded limits reset on the current cleanup schedule/i,
+        /new limits start with the organization cleanup schedule by default/i,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Every month")).toBeInTheDocument();
+    expect(screen.getAllByText("Every month").length).toBeGreaterThan(0);
 
     expect(
       screen.getByRole("link", { name: /change it in llm settings/i }),

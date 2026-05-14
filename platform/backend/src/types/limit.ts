@@ -5,6 +5,7 @@ import {
 } from "drizzle-zod";
 import { z } from "zod";
 import { schema } from "@/database";
+import { OrganizationLimitCleanupIntervalSchema } from "./organization";
 
 /**
  * Entity types that can have limits applied
@@ -35,16 +36,19 @@ export type LimitType = z.infer<typeof LimitTypeSchema>;
 export const SelectLimitSchema = createSelectSchema(schema.limitsTable, {
   entityType: LimitEntityTypeSchema,
   limitType: LimitTypeSchema,
+  cleanupInterval: OrganizationLimitCleanupIntervalSchema,
   model: z.array(z.string()).nullable().optional(),
 });
 export const InsertLimitSchema = createInsertSchema(schema.limitsTable, {
   entityType: LimitEntityTypeSchema,
   limitType: LimitTypeSchema,
+  cleanupInterval: OrganizationLimitCleanupIntervalSchema.optional(),
   model: z.array(z.string()).nullable().optional(),
 });
 export const UpdateLimitSchema = createUpdateSchema(schema.limitsTable, {
   entityType: LimitEntityTypeSchema,
   limitType: LimitTypeSchema,
+  cleanupInterval: OrganizationLimitCleanupIntervalSchema.optional(),
   model: z.array(z.string()).nullable().optional(),
 }).omit({
   id: true,
@@ -82,6 +86,9 @@ export const CreateLimitSchema = InsertLimitSchema.omit({
     // Validation: token_cost should not have mcp or tool specificity
     if (data.limitType === "token_cost") {
       if (data.mcpServerName || data.toolName) {
+        return false;
+      }
+      if (data.entityType !== "user" && data.isDefaultUserLimit) {
         return false;
       }
       if (
